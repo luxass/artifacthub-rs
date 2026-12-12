@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
 
       - name: setup rust
-        uses: oxc-project/setup-rust@3d6fb132fbe7cdcb66bf8ec193911c2945369d12 # v1.0.17
+        uses: oxc-project/setup-rust@4dc431aba28c370e3e1d46d888304ed8fa0b8682 # v1.0.19
         with:
           components: clippy rustfmt
           tools: just
