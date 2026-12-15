@@ -58,6 +58,11 @@ pub async fn serve(server: ArtifactHubServer, mode: Listener) -> io::Result<()> 
         Listener::Container => {
             match env::var("ARTIFACTHUB_MCP_AUTH_MODE").as_deref() {
                 Ok("bearer") | Err(env::VarError::NotPresent) => {
+                    if env::var_os("ARTIFACTHUB_MCP_REQUIRED_SCOPE").is_some() {
+                        return Err(io::Error::other(
+                            "ARTIFACTHUB_MCP_REQUIRED_SCOPE requires Keycloak JWT mode",
+                        ));
+                    }
                     if token.is_none() {
                         return Err(io::Error::other(
                             "container mode requires ARTIFACTHUB_MCP_TOKEN in bearer mode",

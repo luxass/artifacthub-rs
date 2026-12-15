@@ -80,7 +80,7 @@ Each deployment trusts one provider. The server verifies RS256 signatures, issue
 
 #### Keycloak without Cloudflare
 
-Use your Keycloak realm as the issuer. Set a dedicated audience for this MCP resource, not the Pi client ID.
+Use your Keycloak realm as the issuer. Set a dedicated audience for this MCP resource, not the Pi client ID. Do not rely on the OAuth `resource` parameter alone. In Keycloak 26.8.2, a fixed audience mapper can issue the configured audience even when the client requests a different resource.
 
 ```dotenv
 ARTIFACTHUB_MCP_HOST=mcp.example.com
@@ -105,6 +105,10 @@ ARTIFACTHUB_MCP_JWT_AUDIENCE=https://mcp.example.com/mcp
   }
 }
 ```
+
+**Optional Keycloak scope:** To require one permission for all enabled tools, set `ARTIFACTHUB_MCP_REQUIRED_SCOPE=artifacthub:read`. Configure Keycloak to include that exact value in the access token's space-separated `scope` claim for authorized users. Register it as a client scope and restrict who can obtain it. The server advertises the permission in the resource metadata and authentication challenge. A valid token without that scope gets `403 insufficient_scope`. Expired tokens and tokens for another resource get `401 invalid_token`. Leave this setting unset for bearer mode and Cloudflare Access.
+
+The server checks signed tokens locally. Revoking a session or refresh token does not immediately invalidate an issued access token. Keep access token lifetimes short.
 
 #### Cloudflare Access
 
