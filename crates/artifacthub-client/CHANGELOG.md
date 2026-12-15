@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.8](https://github.com/luxass/artifacthub-rs/compare/artifacthub-client@0.0.7...artifacthub-client@0.0.8) - 2026-12-15
+
+### 🐛 Bug Fixes
+
+- preserve Artifact Hub category display names ([#53](https://github.com/luxass/artifacthub-rs/pull/53)) (by @luxass)
+
+### Contributors
+
+* @luxass
+
 ## [0.0.7](https://github.com/luxass/artifacthub-rs/compare/artifacthub-client@0.0.6...artifacthub-client@0.0.7) - 2026-09-12
 
 ### 🐛 Bug Fixes
