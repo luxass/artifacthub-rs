@@ -23,8 +23,17 @@ fn spawn_server() -> (TestServer, String) {
 }
 
 fn spawn_with_args(args: &[&str]) -> (TestServer, String) {
+    spawn_http(args, None)
+}
+
+fn spawn_http(args: &[&str], token: Option<&str>) -> (TestServer, String) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_artifacthub-mcp"));
+    command.env_remove("ARTIFACTHUB_MCP_TOKEN");
+    if let Some(token) = token {
+        command.env("ARTIFACTHUB_MCP_TOKEN", token);
+    }
     let mut server = TestServer(
-        Command::new(env!("CARGO_BIN_EXE_artifacthub-mcp"))
+        command
             .args(["serve", "--host", "127.0.0.1", "--port", "0"])
             .args(args)
             .stdin(Stdio::null())
@@ -136,6 +145,68 @@ async fn http_tool_filter_and_legacy_tool_call() {
         response["result"]["structuredContent"]["name"], "artifacthub-mcp",
         "{response}"
     );
+}
+
+#[test]
+fn container_requires_a_valid_secret_before_binding() {
+    for token in [None, Some(""), Some("not a token"), Some("abc=def")] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_artifacthub-mcp"));
+        command
+            .env_remove("ARTIFACTHUB_MCP_TOKEN")
+            .env("PORT", "invalid");
+        if let Some(value) = token {
+            command.env("ARTIFACTHUB_MCP_TOKEN", value);
+        }
+        let output = command.arg("container").output().unwrap();
+        assert!(!output.status.success());
+        let message = String::from_utf8_lossy(&output.stderr);
+        assert!(message.contains("ARTIFACTHUB_MCP_TOKEN"));
+        if let Some(value) = token.filter(|s| !s.is_empty()) {
+            assert!(!message.contains(value));
+        }
+    }
+}
+
+#[tokio::test]
+async fn bearer_authentication_applies_to_every_mcp_request() {
+    let (_server, base) = spawn_http(&[], Some("example-token.1+/=="));
+    let client = http_client();
+    let request = || mcp_request(&client, &base, 1, "server/discover");
+    let valid = "bEaReR  example-token.1+/==";
+    let response = request()
+        .header(header::AUTHORIZATION, valid)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    for req in [
+        request(),
+        client.get(format!("{base}/mcp")),
+        client.delete(format!("{base}/mcp")),
+    ] {
+        let response = req.send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(response.headers()[header::WWW_AUTHENTICATE], "Bearer");
+    }
+    let wrong = request().bearer_auth("wrong").send().await.unwrap();
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        wrong.headers()[header::WWW_AUTHENTICATE],
+        r#"Bearer error="invalid_token""#
+    );
+    for req in [
+        request()
+            .header(header::AUTHORIZATION, valid)
+            .header(header::AUTHORIZATION, valid),
+        request().query(&[("access_token", "example-token.1+/==")]),
+    ] {
+        let response = req.send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            response.headers()[header::WWW_AUTHENTICATE],
+            r#"Bearer error="invalid_request""#
+        );
+    }
 }
 
 #[tokio::test]
