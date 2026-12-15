@@ -12,6 +12,7 @@ pub fn package_snapshot(version: &str) -> serde_json::Value {
         "name": "nginx",
         "normalized_name": "nginx",
         "category": 5,
+        "category_display_name": "Networking",
         "is_operator": false,
         "official": true,
         "cncf": false,

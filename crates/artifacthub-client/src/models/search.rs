@@ -33,6 +33,8 @@ pub struct SearchResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub category_display_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cncf: Option<bool>,

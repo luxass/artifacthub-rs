@@ -23,7 +23,8 @@ fn search_and_summary_preserve_helm_metadata() {
         "package_id": "pkg-123", "name": "chart", "normalized_name": "chart",
         "version": "1.0.0", "description": "Chart", "deprecated": false,
         "signed": true, "signatures": ["prov"], "stars": 10, "ts": 1700000000,
-        "display_name": "Chart", "category": 5, "cncf": true, "has_values_schema": true,
+        "display_name": "Chart", "category": 5, "category_display_name": "Networking",
+        "cncf": true, "has_values_schema": true,
         "repository": {"name": "repo", "url": "https://example.com", "branch": "main"}
     });
     let package: SearchResult = serde_json::from_value(expected.clone()).unwrap();

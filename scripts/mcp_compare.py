@@ -3,6 +3,7 @@
 
 import argparse
 import atexit
+import difflib
 import json
 import subprocess
 import sys
@@ -182,8 +183,12 @@ def compare(*, tool, url, arguments, expected):
         print(f"ok {tool} {HUB + url}")
         return True
     print(f"FAIL {tool} {HUB + url}")
-    print("hub:", json.dumps(expected, sort_keys=True)[:1000])
-    print("mcp:", json.dumps(actual, sort_keys=True)[:1000])
+    for line in difflib.unified_diff(
+        json.dumps(expected, sort_keys=True, indent=2).splitlines(),
+        json.dumps(actual, sort_keys=True, indent=2).splitlines(),
+        fromfile="hub", tofile="mcp", lineterm="",
+    ):
+        print(line[:500])
     return False
 
 
