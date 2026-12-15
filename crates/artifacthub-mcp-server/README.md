@@ -25,6 +25,19 @@ Pre-built binaries are available for Linux and macOS at [github.com/luxass/artif
 
 ## Setup
 
+### Share one local server over HTTP
+
+Run `artifacthub-mcp serve` once and leave it running. In each client, replace the command-based entry with the Streamable HTTP URL `http://127.0.0.1:8787/mcp`. For example, in Pi:
+
+```sh
+pi mcp add artifacthub --url http://127.0.0.1:8787/mcp
+pi mcp list
+```
+
+The server listens only on this computer. If you set `ARTIFACTHUB_MCP_TOKEN`, add `--bearer-token-env-var ARTIFACTHUB_MCP_TOKEN` to the `pi mcp add` command and give Pi the same token. See the [container instructions](https://github.com/luxass/artifacthub-rs#run-the-container) for remote hosting.
+
+### Start a server per client over stdio
+
 For clients that use the `mcpServers` format, add this to their MCP configuration file. Other clients use different formats; see the examples below.
 
 ```json
