@@ -1,3 +1,4 @@
+mod bearer;
 mod http;
 mod tools;
 
@@ -32,6 +33,8 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Listen on all IPv4 interfaces using PORT. Requires ARTIFACTHUB_MCP_TOKEN.
+    Container,
     /// Share a local Streamable HTTP server, or explicitly select stdio.
     Serve {
         #[arg(long, value_enum, default_value_t = Transport::Http)]
@@ -134,12 +137,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     let server = build_server(&cli.tools)?;
     match cli.command {
+        Some(Command::Container) => http::serve(server, http::Listener::Container).await?,
         Some(Command::Serve {
             transport: Transport::Http,
             host,
             port,
         }) => {
-            http::serve(server, SocketAddr::new(host, port)).await?;
+            http::serve(server, http::Listener::Local(SocketAddr::new(host, port))).await?;
         }
         None
         | Some(Command::Serve {
