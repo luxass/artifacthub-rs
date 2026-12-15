@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.13](https://github.com/luxass/artifacthub-rs/compare/artifacthub-mcp@0.2.12...artifacthub-mcp@0.2.13) - 2026-12-15
+
+### 🐛 Bug Fixes
+
+- preserve Artifact Hub category display names ([#53](https://github.com/luxass/artifacthub-rs/pull/53)) (by @luxass)
+
+### 💼 Other
+
+- *(deps)* apply security updates and migrate rmcp ([#54](https://github.com/luxass/artifacthub-rs/pull/54)) (by @luxass)
+
+### 🚀 Features
+
+- *(mcp)* publish authenticated multi-platform container images ([#58](https://github.com/luxass/artifacthub-rs/pull/58)) (by @luxass)
+- *(mcp)* share a local Streamable HTTP server across clients ([#57](https://github.com/luxass/artifacthub-rs/pull/57)) (by @luxass)
+
+### Contributors
+
+* @luxass
+
 ## [0.2.12](https://github.com/luxass/artifacthub-rs/compare/artifacthub-mcp@0.2.11...artifacthub-mcp@0.2.12) - 2026-10-06
 
 ### 🐛 Bug Fixes
