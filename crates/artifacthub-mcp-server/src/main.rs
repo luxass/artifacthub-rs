@@ -1,12 +1,14 @@
+mod http;
 mod tools;
 
 use std::collections::HashSet;
 use std::time::Duration;
 
 use artifacthub_client::client::ArtifactHubClient;
-use clap::Parser;
+use clap::{Parser, Subcommand, ValueEnum};
 use rmcp::ServiceExt;
 use rmcp::transport::stdio;
+use std::net::{IpAddr, SocketAddr};
 use tools::{ALL_TOOL_NAMES, ArtifactHubServer};
 
 const USER_AGENT: &str = concat!(
@@ -21,15 +23,52 @@ const USER_AGENT: &str = concat!(
     version,
     about = "MCP server for Artifact Hub"
 )]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+    #[command(flatten)]
+    tools: Args,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Share a local Streamable HTTP server, or explicitly select stdio.
+    Serve {
+        #[arg(long, value_enum, default_value_t = Transport::Http)]
+        transport: Transport,
+        /// Loopback IP address for HTTP.
+        #[arg(long, default_value = "127.0.0.1", value_parser = loopback_ip)]
+        host: IpAddr,
+        /// HTTP port. Use 0 to let the OS choose a free port.
+        #[arg(long, default_value_t = 8787)]
+        port: u16,
+    },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum Transport {
+    Http,
+    Stdio,
+}
+
+fn loopback_ip(value: &str) -> Result<IpAddr, String> {
+    value
+        .parse::<IpAddr>()
+        .ok()
+        .filter(IpAddr::is_loopback)
+        .ok_or_else(|| "use a loopback IP address such as 127.0.0.1 or ::1".into())
+}
+
+#[derive(clap::Args, Debug)]
 struct Args {
     /// Comma-separated list of tools to enable. If set, only these tools are available.
     /// Cannot be used together with --exclude-tools.
-    #[arg(long, value_delimiter = ',')]
+    #[arg(long, global = true, value_delimiter = ',')]
     tools: Option<Vec<String>>,
 
     /// Comma-separated list of tools to exclude from the default set.
     /// Cannot be used together with --tools.
-    #[arg(long, value_delimiter = ',')]
+    #[arg(long, global = true, value_delimiter = ',')]
     exclude_tools: Option<Vec<String>>,
 }
 
@@ -75,11 +114,8 @@ fn resolve_enabled_tools(args: &Args) -> Result<HashSet<String>, String> {
     Ok(ALL_TOOL_NAMES.iter().map(|s| s.to_string()).collect())
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args = Args::parse();
-
-    let enabled_tools = resolve_enabled_tools(&args).map_err(|e| e.to_string())?;
+fn build_server(options: &Args) -> Result<ArtifactHubServer, String> {
+    let enabled_tools = resolve_enabled_tools(options)?;
 
     let client = reqwest::Client::builder()
         .user_agent(USER_AGENT)
@@ -87,19 +123,49 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
-    let server = ArtifactHubServer {
+    Ok(ArtifactHubServer {
         client: ArtifactHubClient::builder().reqwest_client(client).build(),
         enabled_tools,
-    };
+    })
+}
 
-    let running = server.serve(stdio()).await?;
-    running.waiting().await?;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let cli = Cli::parse();
+    let server = build_server(&cli.tools)?;
+    match cli.command {
+        Some(Command::Serve {
+            transport: Transport::Http,
+            host,
+            port,
+        }) => {
+            http::serve(server, SocketAddr::new(host, port)).await?;
+        }
+        None
+        | Some(Command::Serve {
+            transport: Transport::Stdio,
+            ..
+        }) => {
+            server.serve(stdio()).await?.waiting().await?;
+        }
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn serve_defaults_to_local_http() {
+        let cli = Cli::try_parse_from(["artifacthub-mcp", "serve"]).unwrap();
+        assert!(matches!(cli.command, Some(Command::Serve {
+            transport: Transport::Http, host, port: 8787
+        }) if host == std::net::Ipv4Addr::LOCALHOST));
+        for host in ["0.0.0.0", "::", "192.168.1.1"] {
+            assert!(Cli::try_parse_from(["artifacthub-mcp", "serve", "--host", host]).is_err());
+        }
+    }
 
     #[test]
     fn test_default_all_tools_enabled() {
