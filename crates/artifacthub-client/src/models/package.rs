@@ -44,6 +44,8 @@ pub struct PackageSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub category_display_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub is_operator: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub official: Option<bool>,
