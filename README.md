@@ -72,7 +72,7 @@ Send `Authorization: Bearer <token>` on every `/mcp` request. Do not put credent
 
 This is a shared [RFC 6750 bearer token](https://www.rfc-editor.org/rfc/rfc6750), not an OAuth login or a per-user authorization service. Anyone with the token can call all enabled tools.
 
-The [container workflow](.github/workflows/container.yaml) builds and tests Linux amd64 and arm64 images on pull requests. Published `artifacthub-mcp@<version>` releases push `ghcr.io/luxass/artifacthub-mcp:<version>` to GHCR. Stable releases also update `latest`. For deployments, pin the `ghcr.io/luxass/artifacthub-mcp@sha256:…` reference from the workflow summary.
+The [container workflow](.github/workflows/container.yaml) builds and tests Linux amd64 and arm64 images on pull requests. Published `artifacthub-mcp@<version>` releases push `ghcr.io/luxass/artifacthub-mcp:<version>` to GHCR. Stable releases also update `latest`. For deployments, pin `ghcr.io/luxass/artifacthub-mcp@sha256:…` using the published image index digest. The image includes the MIT license at `/usr/share/doc/artifacthub-mcp/LICENSE`.
 
 ## Documentation
 
