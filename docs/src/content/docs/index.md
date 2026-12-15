@@ -7,7 +7,73 @@ description: An independent MCP server for searching Artifact Hub packages and r
 
 ## Connect a client
 
-The server uses stdio. Configure your client to launch `artifacthub-mcp` as a command, not to connect to a URL.
+With stdio, each client starts its own server. With Streamable HTTP, you start one server manually and connect local clients to its URL. Keep only one Artifact Hub entry in each client to avoid duplicate tools.
+
+### Local Streamable HTTP
+
+Make sure that `artifacthub-mcp --help` lists `serve`. Start the server in a terminal:
+
+```sh
+artifacthub-mcp serve
+```
+
+The default MCP URL is `http://127.0.0.1:8787/mcp`. Leave the terminal open while clients use the server. In another terminal, send `GET /health` to make sure that the server responds:
+
+```sh
+curl -fsS http://127.0.0.1:8787/health
+```
+
+Use `/mcp` for client connections, not `/health`. The client commands below save the URL but do not start the server. To stop the server, press Ctrl+C in the first terminal. After a restart of your computer, run `artifacthub-mcp serve` again before you connect.
+
+`--host` accepts only a loopback IP address, which points back to this computer. Use `127.0.0.1` or `::1`, not `localhost` or `0.0.0.0`. If port `8787` is busy, start the server on another port:
+
+```sh
+artifacthub-mcp serve --host 127.0.0.1 --port 8788
+```
+
+If you change the host or port, use the new address in both URLs.
+
+<details>
+<summary>Pi</summary>
+
+`pi mcp add` replaces an entry with the same name in the same scope. By default, Pi saves the entry in `~/.pi/agent/mcp.json`. For a project entry in `.pi/mcp.json`, add `--local` after `artifacthub`.
+
+```sh
+pi mcp add artifacthub --url http://127.0.0.1:8787/mcp
+pi mcp list
+```
+
+If the old stdio entry uses another name, remove it with `pi mcp remove <name>` in its original scope.
+
+</details>
+
+<details>
+<summary>Claude Code</summary>
+
+If Claude Code already starts `artifacthub` over stdio, run `claude mcp remove artifacthub` first. The following command adds the URL for the current project:
+
+```sh
+claude mcp add --transport http artifacthub http://127.0.0.1:8787/mcp
+claude mcp get artifacthub
+```
+
+For all projects, add `--scope user` to the `add` command before `artifacthub`. In Claude Code, use `/mcp` to see the connection status.
+
+</details>
+
+### Stdio
+
+Configure your client to launch `artifacthub-mcp` without arguments. To select stdio explicitly, use `artifacthub-mcp serve --transport stdio`. You do not need to start a separate server.
+
+<details>
+<summary>Pi</summary>
+
+```sh
+pi mcp add artifacthub -- artifacthub-mcp
+pi mcp list
+```
+
+</details>
 
 <details>
 <summary>Claude Code</summary>
@@ -313,7 +379,13 @@ artifacthub-mcp --exclude-tools get_package_star_stats,get_package_security_repo
 
 `--tools` and `--exclude-tools` are mutually exclusive. Unknown tool names cause the server to exit with an error.
 
-Pass those flags through your client's arguments configuration. For example:
+For Streamable HTTP, set the filter when you start the server. It applies to every client that connects to that server:
+
+```sh
+artifacthub-mcp serve --tools search_packages,get_package,get_package_versions
+```
+
+For stdio, pass the filter in the client configuration:
 
 ```json
 {
@@ -332,7 +404,8 @@ Pass those flags through your client's arguments configuration. For example:
 ## Troubleshooting
 
 - **Command not found:** verify the binary's path in the environment your MCP client uses. A desktop editor may not inherit your terminal's `PATH`.
-- **Running the binary appears to hang:** without `--help` or `--version`, it waits for MCP messages on stdin. Let the MCP client launch it.
+- If `artifacthub-mcp` waits without printing anything, it expects stdio messages from a client. For HTTP, run `artifacthub-mcp serve` instead.
+- If an HTTP connection fails, make sure that the server still runs. Compare the host and port in the client URL with the address you used for `/health`.
 - **Tools are missing:** check the configured `--tools` or `--exclude-tools` flags, then reconnect.
 - **Lookup fails:** confirm the kind, repository, package name, and version from search results. The server needs outbound HTTPS access to Artifact Hub and uses a 30-second HTTP request timeout.
 - **Schema or report is absent:** check whether Artifact Hub publishes that data for the selected version. Do not substitute invented values or a clean security verdict.
