@@ -148,11 +148,34 @@ async fn http_tool_filter_and_legacy_tool_call() {
 }
 
 #[test]
+fn container_rejects_ambiguous_or_incomplete_authentication() {
+    for (mode, token, expected) in [
+        ("unknown", Some("secret"), "ARTIFACTHUB_MCP_AUTH_MODE"),
+        ("jwt", Some("secret"), "ARTIFACTHUB_MCP_TOKEN"),
+        ("jwt", None, "ARTIFACTHUB_MCP_JWT_PROVIDER"),
+    ] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_artifacthub-mcp"));
+        command
+            .env_remove("ARTIFACTHUB_MCP_TOKEN")
+            .env_remove("ARTIFACTHUB_MCP_JWT_PROVIDER")
+            .env("ARTIFACTHUB_MCP_AUTH_MODE", mode)
+            .env("PORT", "invalid");
+        if let Some(value) = token {
+            command.env("ARTIFACTHUB_MCP_TOKEN", value);
+        }
+        let output = command.arg("container").output().unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains(expected));
+    }
+}
+
+#[test]
 fn container_requires_a_valid_secret_before_binding() {
     for token in [None, Some(""), Some("not a token"), Some("abc=def")] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_artifacthub-mcp"));
         command
             .env_remove("ARTIFACTHUB_MCP_TOKEN")
+            .env_remove("ARTIFACTHUB_MCP_AUTH_MODE")
             .env("PORT", "invalid");
         if let Some(value) = token {
             command.env("ARTIFACTHUB_MCP_TOKEN", value);
