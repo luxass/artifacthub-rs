@@ -43,6 +43,37 @@ claude mcp add --transport http artifacthub http://127.0.0.1:8787/mcp
 
 These commands save the URL. They do not start the server. If you stop the server with Ctrl+C, run `artifacthub-mcp serve` again before you reconnect.
 
+## Run the container
+
+The image runs `artifacthub-mcp container` as a non-root user. It listens on `0.0.0.0` inside the container. Unlike `serve`, it refuses to start without `ARTIFACTHUB_MCP_TOKEN`.
+
+To try a local build, generate a random token and publish the port only on your computer. In fish:
+
+```fish
+docker build -t artifacthub-mcp:local .
+set -gx ARTIFACTHUB_MCP_TOKEN (openssl rand -hex 32)
+docker run --rm -d --name artifacthub-local -e ARTIFACTHUB_MCP_TOKEN -p 127.0.0.1:8787:8787 artifacthub-mcp:local
+curl -fsS http://127.0.0.1:8787/health
+pi mcp add artifacthub --url http://127.0.0.1:8787/mcp --bearer-token-env-var ARTIFACTHUB_MCP_TOKEN
+pi mcp list
+```
+
+Start Pi from a shell that has the same token. Stop the example with `docker stop artifacthub-local`.
+
+For remote hosting, put the container behind an HTTPS proxy. Keep the container port private and preserve the original `Host` header. Set these runtime variables:
+
+| Variable | Purpose |
+| --- | --- |
+| `ARTIFACTHUB_MCP_TOKEN` | A random secret dedicated to this server. Store it in the host's secret manager. |
+| `ARTIFACTHUB_MCP_HOST` | Public hostname, such as `mcp.example.com`, without a scheme, port or path. If unset, only local hostnames are accepted. |
+| `PORT` | Container port. Defaults to `8787`. |
+
+Send `Authorization: Bearer <token>` on every `/mcp` request. Do not put credentials in the URL. `/health` is public. To rotate the token, restart the server with a new secret and update clients. Local `serve` also requires the token if you set it. Stdio ignores it.
+
+This is a shared [RFC 6750 bearer token](https://www.rfc-editor.org/rfc/rfc6750), not an OAuth login or a per-user authorization service. Anyone with the token can call all enabled tools.
+
+The [container workflow](.github/workflows/container.yaml) builds and tests Linux amd64 and arm64 images on pull requests. Published `artifacthub-mcp@<version>` releases push `ghcr.io/luxass/artifacthub-mcp:<version>` to GHCR. Stable releases also update `latest`. For deployments, pin the `ghcr.io/luxass/artifacthub-mcp@sha256:…` reference from the workflow summary.
+
 ## Documentation
 
 [artifacthub-mcp.luxass.dev](https://artifacthub-mcp.luxass.dev)
