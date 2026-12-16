@@ -130,7 +130,7 @@ For either provider, remove any `Authorization` header and `auth` setting from t
 
 ### Container releases
 
-To publish a preview, run [Container](.github/workflows/container.yaml) manually from `main` and enter an open PR number from this repository. For example, entering `63` publishes `pr-63` and `pr-63-<full-sha>` for the commit selected at the start of the run. Reruns can replace tags, so pin a digest for deployments. Previews never update `latest`.
+To publish a preview, open [Container](.github/workflows/container.yaml) in GitHub Actions, choose **Run workflow**, and select the branch. For example, running `feat/mcp-jwt-auth` at `30c4364` publishes `preview-feat-mcp-jwt-auth` and `preview-30c4364`. Pin a digest for deployments because reruns can replace tags. Previews never update `latest`.
 
 The [container workflow](.github/workflows/container.yaml) builds and tests Linux amd64 and arm64 images on pull requests. Published `artifacthub-mcp@<version>` releases push `ghcr.io/luxass/artifacthub-mcp:<version>` to GHCR. Stable releases also update `latest`. For deployments, pin `ghcr.io/luxass/artifacthub-mcp@sha256:…` using the published image index digest. The image includes the MIT license at `/usr/share/doc/artifacthub-mcp/LICENSE`.
 

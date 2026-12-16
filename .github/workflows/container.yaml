@@ -5,16 +5,11 @@ permissions: {}
 on:
   pull_request:
   workflow_dispatch:
-    inputs:
-      pr:
-        description: Open PR number from this repository
-        required: true
-        type: number
   release:
     types: [published]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.pr }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -22,30 +17,15 @@ jobs:
     if: >-
       github.event_name == 'pull_request' ||
       startsWith(github.event.release.tag_name, 'artifacthub-mcp@') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
     outputs:
-      sha: ${{ steps.pr.outputs.sha }}
       tags: ${{ steps.meta.outputs.tags }}
       labels: ${{ steps.meta.outputs.labels }}
       annotations: ${{ steps.meta.outputs.annotations }}
     steps:
-      - name: resolve preview commit
-        if: github.event_name == 'workflow_dispatch'
-        id: pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ inputs.pr }}
-        run: |
-          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '
-            select(.state == "open" and .head.repo.id == .base.repo.id) | .head.sha
-          ')
-          [[ -n $sha ]] || { echo 'Expected an open PR from this repository' >&2; exit 1; }
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
       - name: generate image tags and OCI metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -56,11 +36,10 @@ jobs:
           flavor: latest=${{ github.event_name == 'release' && !github.event.release.prerelease && 'auto' || 'false' }}
           tags: |
             type=ref,event=pr
-            type=raw,value=pr-${{ inputs.pr }},enable=${{ github.event_name == 'workflow_dispatch' }}
-            type=raw,value=pr-${{ inputs.pr }}-${{ steps.pr.outputs.sha }},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=ref,event=branch,prefix=preview-,enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=sha,prefix=preview-,enable=${{ github.event_name == 'workflow_dispatch' }}
             type=semver,pattern={{version}},match=^artifacthub-mcp@(.+)$
           labels: &oci-metadata |
-            org.opencontainers.image.revision=${{ steps.pr.outputs.sha || github.sha }}
             org.opencontainers.image.title=artifacthub-mcp
             org.opencontainers.image.description=MCP server for Artifact Hub packages and Helm charts
             org.opencontainers.image.documentation=https://artifacthub-mcp.luxass.dev
@@ -87,7 +66,6 @@ jobs:
       - name: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.metadata.outputs.sha }}
           persist-credentials: false
 
       - name: set up Buildx
@@ -120,7 +98,6 @@ jobs:
       - name: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.metadata.outputs.sha }}
           persist-credentials: false
 
       - name: set up QEMU for cache misses
