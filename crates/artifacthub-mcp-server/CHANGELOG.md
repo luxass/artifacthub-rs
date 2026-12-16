@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.15](https://github.com/luxass/artifacthub-rs/compare/artifacthub-mcp@0.2.14...artifacthub-mcp@0.2.15) - 2026-12-16
+
+### 🚀 Features
+
+- *(mcp)* support Keycloak and Cloudflare Access authentication ([#63](https://github.com/luxass/artifacthub-rs/pull/63)) (by @luxass)
+
+### Contributors
+
+* @luxass
+
 ## [0.2.14](https://github.com/luxass/artifacthub-rs/compare/artifacthub-mcp@0.2.13...artifacthub-mcp@0.2.14) - 2026-12-15
 
 ### 📚 Documentation
