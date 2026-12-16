@@ -68,6 +68,7 @@ jobs:
       CACHE_TO: ${{ github.event_name == 'release' && format('type=gha,mode=max,scope=mcp-{0}', matrix.arch) || '' }}
     steps:
       - name: checkout
+        id: source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -84,7 +85,7 @@ jobs:
           platforms: ${{ env.PLATFORM }}
           load: true
           tags: ${{ env.LOCAL_IMAGE }}
-          labels: ${{ env.IMAGE_LABELS }}
+          labels: ${{ env.IMAGE_LABELS || format('org.opencontainers.image.revision={0}', steps.source.outputs.commit) }}
           cache-to: ${{ env.CACHE_TO }}
 
       - &smoke-test
@@ -102,7 +103,8 @@ jobs:
       name: release
       deployment: false
     steps:
-      - name: checkout
+      - &checkout-workflow
+        name: check out workflow revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -149,46 +151,34 @@ jobs:
       LOCAL_IMAGE: artifacthub-mcp:preview
       REGISTRY_IMAGE: ghcr.io/luxass/artifacthub-mcp
     steps:
-      - name: resolve the reviewed commit
-        id: source
+      - name: select preview source
+        id: ref
         env:
-          GH_TOKEN: ${{ github.token }}
           SOURCE: ${{ inputs.source }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
           if [[ $SOURCE =~ ^[0-9a-fA-F]{40}$ ]]; then
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SOURCE" --jq .sha)
+            ref=$SOURCE
           elif [[ $SOURCE =~ ^[1-9][0-9]*$ ]]; then
-            pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$SOURCE")
-            sha=$(jq -er --arg repo "$GITHUB_REPOSITORY" '
-              select(.state == "open" and .head.repo.full_name == $repo) | .head.sha
-            ' <<< "$pr") || { echo 'Expected an open PR from this repository' >&2; exit 1; }
+            ref=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$SOURCE" --jq '
+              select(.state == "open" and .head.repo.id == .base.repo.id) | .head.sha
+            ')
+            [[ -n $ref ]] || { echo 'Expected an open PR from this repository' >&2; exit 1; }
             echo "pr=$SOURCE" >> "$GITHUB_OUTPUT"
           else
-            git check-ref-format "refs/heads/$SOURCE"
-            ref=$(jq -rn --arg ref "$SOURCE" '$ref | @uri')
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/$ref" --jq .commit.sha)
+            ref="refs/heads/$SOURCE"
+            git check-ref-format "$ref"
           fi
-          [[ $sha =~ ^[0-9a-f]{40}$ ]]
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          {
-            echo 'IMAGE_LABELS<<EOF'
-            echo "org.opencontainers.image.revision=$sha"
-            echo "org.opencontainers.image.version=preview-$sha"
-            echo 'EOF'
-          } >> "$GITHUB_ENV"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
-      - name: check out the smoke test from main
+      # Run the smoke test from main, not the selected revision.
+      - *checkout-workflow
+      - name: check out preview source
+        id: source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts
-
-      - name: check out the selected commit separately
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ steps.source.outputs.sha }}
+          ref: ${{ steps.ref.outputs.ref }}
           path: source
 
       - *setup-buildx
@@ -196,30 +186,9 @@ jobs:
       - *smoke-test
       - *login-ghcr
 
-      - name: publish preview without replacing an existing commit tag
+      - name: publish preview
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ steps.source.outputs.sha }}
-          PR: ${{ steps.source.outputs.pr }}
-        run: |
-          set -euo pipefail
-          tag="preview-$SHA"
-          if [[ -n $PR ]]; then tag="pr-$PR-$SHA"; fi
-          image="$REGISTRY_IMAGE:$tag"
-          if ! digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}' 2>&1); then
-            [[ $digest == *'not found'* || $digest == *'manifest unknown'* ]] || { echo "$digest" >&2; exit 1; }
-            docker tag "$LOCAL_IMAGE" "$image"
-            docker push "$image"
-            digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
-          fi
-          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-          echo "\`$image@$digest\`" >> "$GITHUB_STEP_SUMMARY"
-          if [[ -n $PR ]]; then
-            head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open") | .head.sha')
-            if [[ $head != "$SHA" ]]; then
-              echo "PR changed during the build; leaving pr-$PR unchanged." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            docker buildx imagetools create --prefer-index=false --tag "$REGISTRY_IMAGE:pr-$PR" "$REGISTRY_IMAGE@$digest"
-            echo "Updated \`$REGISTRY_IMAGE:pr-$PR\`" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          PR: ${{ steps.ref.outputs.pr }}
+          SHA: ${{ steps.source.outputs.commit }}
+        run: bash scripts/publish-container-preview.sh
