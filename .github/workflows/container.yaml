@@ -6,28 +6,46 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      source:
-        description: Reviewed PR number, branch name or full commit SHA from this repository
+      pr:
+        description: Open PR number from this repository
         required: true
-        type: string
+        type: number
   release:
     types: [published]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.source }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.pr }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   metadata:
-    if: github.event_name == 'pull_request' || startsWith(github.event.release.tag_name, 'artifacthub-mcp@')
+    if: >-
+      github.event_name == 'pull_request' ||
+      startsWith(github.event.release.tag_name, 'artifacthub-mcp@') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
     outputs:
+      sha: ${{ steps.pr.outputs.sha }}
       tags: ${{ steps.meta.outputs.tags }}
       labels: ${{ steps.meta.outputs.labels }}
       annotations: ${{ steps.meta.outputs.annotations }}
     steps:
+      - name: resolve preview commit
+        if: github.event_name == 'workflow_dispatch'
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '
+            select(.state == "open" and .head.repo.id == .base.repo.id) | .head.sha
+          ')
+          [[ -n $sha ]] || { echo 'Expected an open PR from this repository' >&2; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: generate image tags and OCI metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -35,11 +53,14 @@ jobs:
           DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
           images: ghcr.io/luxass/artifacthub-mcp
-          flavor: latest=${{ github.event.release.prerelease && 'false' || 'auto' }}
+          flavor: latest=${{ github.event_name == 'release' && !github.event.release.prerelease && 'auto' || 'false' }}
           tags: |
             type=ref,event=pr
+            type=raw,value=pr-${{ inputs.pr }},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=raw,value=pr-${{ inputs.pr }}-${{ steps.pr.outputs.sha }},enable=${{ github.event_name == 'workflow_dispatch' }}
             type=semver,pattern={{version}},match=^artifacthub-mcp@(.+)$
           labels: &oci-metadata |
+            org.opencontainers.image.revision=${{ steps.pr.outputs.sha || github.sha }}
             org.opencontainers.image.title=artifacthub-mcp
             org.opencontainers.image.description=MCP server for Artifact Hub packages and Helm charts
             org.opencontainers.image.documentation=https://artifacthub-mcp.luxass.dev
@@ -62,51 +83,44 @@ jobs:
             arch: arm64
     env:
       LOCAL_IMAGE: artifacthub-mcp:${{ matrix.arch }}
-      BUILD_CONTEXT: .
-      PLATFORM: linux/${{ matrix.arch }}
-      IMAGE_LABELS: ${{ needs.metadata.outputs.labels }}
-      CACHE_TO: ${{ github.event_name == 'release' && format('type=gha,mode=max,scope=mcp-{0}', matrix.arch) || '' }}
     steps:
       - name: checkout
-        id: source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.metadata.outputs.sha }}
           persist-credentials: false
 
-      - &setup-buildx
-        name: set up Buildx
+      - name: set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - &build-native
-        name: build native image
+      - name: build native image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: ${{ env.BUILD_CONTEXT }}
-          platforms: ${{ env.PLATFORM }}
+          context: .
+          platforms: linux/${{ matrix.arch }}
           load: true
           tags: ${{ env.LOCAL_IMAGE }}
-          labels: ${{ env.IMAGE_LABELS || format('org.opencontainers.image.revision={0}', steps.source.outputs.commit) }}
-          cache-to: ${{ env.CACHE_TO }}
+          labels: ${{ needs.metadata.outputs.labels }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope=mcp-{0}-{1}', github.event_name, matrix.arch) || '' }}
 
-      - &smoke-test
-        name: smoke test image
+      - name: smoke test image
         run: bash scripts/test-container.sh "$LOCAL_IMAGE"
 
   publish:
     needs: [metadata, build]
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     environment:
-      name: release
+      name: ${{ github.event_name == 'release' && 'release' || 'preview' }}
       deployment: false
     steps:
-      - &checkout-workflow
-        name: check out workflow revision
+      - name: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.metadata.outputs.sha }}
           persist-credentials: false
 
       - name: set up QEMU for cache misses
@@ -114,10 +128,10 @@ jobs:
         with:
           platforms: arm64
 
-      - *setup-buildx
+      - name: set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - &login-ghcr
-        name: log in to GHCR
+      - name: log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -134,61 +148,5 @@ jobs:
           labels: ${{ needs.metadata.outputs.labels }}
           annotations: ${{ needs.metadata.outputs.annotations }}
           cache-from: |
-            type=gha,scope=mcp-amd64
-            type=gha,scope=mcp-arm64
-
-  preview:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      pull-requests: read
-      packages: write
-    env:
-      BUILD_CONTEXT: ./source
-      PLATFORM: linux/amd64
-      LOCAL_IMAGE: artifacthub-mcp:preview
-      REGISTRY_IMAGE: ghcr.io/luxass/artifacthub-mcp
-    steps:
-      - name: select preview source
-        id: ref
-        env:
-          SOURCE: ${{ inputs.source }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ $SOURCE =~ ^[0-9a-fA-F]{40}$ ]]; then
-            ref=$SOURCE
-          elif [[ $SOURCE =~ ^[1-9][0-9]*$ ]]; then
-            ref=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$SOURCE" --jq '
-              select(.state == "open" and .head.repo.id == .base.repo.id) | .head.sha
-            ')
-            [[ -n $ref ]] || { echo 'Expected an open PR from this repository' >&2; exit 1; }
-            echo "pr=$SOURCE" >> "$GITHUB_OUTPUT"
-          else
-            ref="refs/heads/$SOURCE"
-            git check-ref-format "$ref"
-          fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-
-      # Run the smoke test from main, not the selected revision.
-      - *checkout-workflow
-      - name: check out preview source
-        id: source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ steps.ref.outputs.ref }}
-          path: source
-
-      - *setup-buildx
-      - *build-native
-      - *smoke-test
-      - *login-ghcr
-
-      - name: publish preview
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ steps.ref.outputs.pr }}
-          SHA: ${{ steps.source.outputs.commit }}
-        run: bash scripts/publish-container-preview.sh
+            type=gha,scope=mcp-${{ github.event_name }}-amd64
+            type=gha,scope=mcp-${{ github.event_name }}-arm64

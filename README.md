@@ -130,12 +130,7 @@ For either provider, remove any `Authorization` header and `auth` setting from t
 
 ### Container releases
 
-To publish a Linux amd64 preview for Railway, run [Container](.github/workflows/container.yaml) manually from `main`. Review the source first. Enter one of the following:
-
-- **PR number** (for example, `63`): For an open PR from this repository, publish `pr-63-<full-sha>` and move `pr-63` to the same digest if the commit is still the PR head.
-- **Branch name or full commit SHA**: Publish `preview-<full-sha>` only.
-
-The workflow smoke-tests the image before publishing. Reruns reuse existing commit tags. Pin the digest printed in the job summary for reproducible deployments. Manual runs do not deploy, update `latest` or publish releases.
+To publish a preview, run [Container](.github/workflows/container.yaml) manually from `main` and enter an open PR number from this repository. For example, entering `63` publishes `pr-63` and `pr-63-<full-sha>` for the commit selected at the start of the run. Reruns can replace tags, so pin a digest for deployments. Previews never update `latest`.
 
 The [container workflow](.github/workflows/container.yaml) builds and tests Linux amd64 and arm64 images on pull requests. Published `artifacthub-mcp@<version>` releases push `ghcr.io/luxass/artifacthub-mcp:<version>` to GHCR. Stable releases also update `latest`. For deployments, pin `ghcr.io/luxass/artifacthub-mcp@sha256:…` using the published image index digest. The image includes the MIT license at `/usr/share/doc/artifacthub-mcp/LICENSE`.
 
