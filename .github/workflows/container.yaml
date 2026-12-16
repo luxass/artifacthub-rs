@@ -4,6 +4,7 @@ permissions: {}
 
 on:
   pull_request:
+  workflow_dispatch:
   release:
     types: [published]
 
@@ -13,7 +14,10 @@ concurrency:
 
 jobs:
   metadata:
-    if: github.event_name == 'pull_request' || startsWith(github.event.release.tag_name, 'artifacthub-mcp@')
+    if: >-
+      github.event_name == 'pull_request' ||
+      startsWith(github.event.release.tag_name, 'artifacthub-mcp@') ||
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -29,9 +33,11 @@ jobs:
           DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
           images: ghcr.io/luxass/artifacthub-mcp
-          flavor: latest=${{ github.event.release.prerelease && 'false' || 'auto' }}
+          flavor: latest=${{ github.event_name == 'release' && !github.event.release.prerelease && 'auto' || 'false' }}
           tags: |
             type=ref,event=pr
+            type=ref,event=branch,prefix=preview-,enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=sha,prefix=preview-,enable=${{ github.event_name == 'workflow_dispatch' }}
             type=semver,pattern={{version}},match=^artifacthub-mcp@(.+)$
           labels: &oci-metadata |
             org.opencontainers.image.title=artifacthub-mcp
@@ -73,20 +79,20 @@ jobs:
           load: true
           tags: ${{ env.LOCAL_IMAGE }}
           labels: ${{ needs.metadata.outputs.labels }}
-          cache-to: ${{ github.event_name == 'release' && format('type=gha,mode=max,scope=mcp-{0}', matrix.arch) || '' }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope=mcp-{0}-{1}', github.event_name, matrix.arch) || '' }}
 
       - name: smoke test image
         run: bash scripts/test-container.sh "$LOCAL_IMAGE"
 
   publish:
     needs: [metadata, build]
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     environment:
-      name: release
+      name: ${{ github.event_name == 'release' && 'release' || 'preview' }}
       deployment: false
     steps:
       - name: checkout
@@ -119,5 +125,5 @@ jobs:
           labels: ${{ needs.metadata.outputs.labels }}
           annotations: ${{ needs.metadata.outputs.annotations }}
           cache-from: |
-            type=gha,scope=mcp-amd64
-            type=gha,scope=mcp-arm64
+            type=gha,scope=mcp-${{ github.event_name }}-amd64
+            type=gha,scope=mcp-${{ github.event_name }}-arm64

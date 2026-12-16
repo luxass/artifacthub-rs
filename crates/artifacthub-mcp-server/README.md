@@ -34,7 +34,7 @@ pi mcp add artifacthub --url http://127.0.0.1:8787/mcp
 pi mcp list
 ```
 
-The server listens only on this computer. If you set `ARTIFACTHUB_MCP_TOKEN`, add `--bearer-token-env-var ARTIFACTHUB_MCP_TOKEN` to the `pi mcp add` command and give Pi the same token. See the [container instructions](https://github.com/luxass/artifacthub-rs#run-the-container) for remote hosting.
+The server listens only on this computer. If you set `ARTIFACTHUB_MCP_TOKEN`, add `--bearer-token-env-var ARTIFACTHUB_MCP_TOKEN` to the `pi mcp add` command and give Pi the same token. For remote hosting, the [container](https://github.com/luxass/artifacthub-rs#run-the-container) supports a shared bearer token or [browser login through Keycloak or Cloudflare Access](https://github.com/luxass/artifacthub-rs#browser-login).
 
 ### Start a server per client over stdio
 

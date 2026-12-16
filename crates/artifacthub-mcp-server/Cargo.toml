@@ -12,6 +12,7 @@ artifacthub-client = { workspace = true, features = ["schemars"] }
 rmcp = { workspace = true }
 axum = { workspace = true }
 subtle = { workspace = true }
+jsonwebtoken = { workspace = true }
 tokio = { workspace = true, features = ["net", "signal"] }
 serde = { workspace = true }
 serde_json = { workspace = true }

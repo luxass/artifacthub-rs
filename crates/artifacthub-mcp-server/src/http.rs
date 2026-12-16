@@ -11,6 +11,7 @@ use tokio::{net::TcpListener, signal};
 
 use crate::{
     bearer::{self, BearerToken},
+    jwt::JwtAuth,
     tools::ArtifactHubServer,
 };
 
@@ -52,12 +53,33 @@ fn container_config() -> io::Result<(SocketAddr, StreamableHttpServerConfig)> {
 
 pub async fn serve(server: ArtifactHubServer, mode: Listener) -> io::Result<()> {
     let token = BearerToken::from_env()?;
+    let mut jwt = None;
     let (listener, config) = match mode {
         Listener::Container => {
-            if token.is_none() {
-                return Err(io::Error::other(
-                    "container mode requires ARTIFACTHUB_MCP_TOKEN",
-                ));
+            match env::var("ARTIFACTHUB_MCP_AUTH_MODE").as_deref() {
+                Ok("bearer") | Err(env::VarError::NotPresent) => {
+                    if env::var_os("ARTIFACTHUB_MCP_REQUIRED_SCOPE").is_some() {
+                        return Err(io::Error::other(
+                            "ARTIFACTHUB_MCP_REQUIRED_SCOPE requires Keycloak JWT mode",
+                        ));
+                    }
+                    if token.is_none() {
+                        return Err(io::Error::other(
+                            "container mode requires ARTIFACTHUB_MCP_TOKEN in bearer mode",
+                        ));
+                    }
+                }
+                Ok("jwt") => {
+                    if token.is_some() {
+                        return Err(io::Error::other("unset ARTIFACTHUB_MCP_TOKEN in JWT mode"));
+                    }
+                    jwt = Some(JwtAuth::from_env()?);
+                }
+                _ => {
+                    return Err(io::Error::other(
+                        "ARTIFACTHUB_MCP_AUTH_MODE must be bearer or jwt",
+                    ));
+                }
             }
             let (address, config) = container_config()?;
             (TcpListener::bind(address).await?, config)
@@ -83,6 +105,8 @@ pub async fn serve(server: ArtifactHubServer, mode: Listener) -> io::Result<()> 
     let mut app = Router::new().route_service("/mcp", service);
     if let Some(token) = token {
         app = app.route_layer(middleware::from_fn_with_state(token, bearer::authorize));
+    } else if let Some(jwt) = jwt {
+        app = jwt.protect(app);
     }
     let app = app.route("/health", get(|| async { "ok" }));
 

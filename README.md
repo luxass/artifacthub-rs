@@ -45,7 +45,7 @@ These commands save the URL. They do not start the server. If you stop the serve
 
 ## Run the container
 
-The image runs `artifacthub-mcp container` as a non-root user. It listens on `0.0.0.0` inside the container. Unlike `serve`, it refuses to start without `ARTIFACTHUB_MCP_TOKEN`.
+The image runs `artifacthub-mcp container` as a non-root user. It listens on `0.0.0.0` inside the container. Unlike `serve`, it requires authentication. Choose a shared bearer token (the default) or [browser login](#browser-login) through Keycloak or Cloudflare Access.
 
 To try a local build, generate a random token and publish the port only on your computer. In fish:
 
@@ -60,7 +60,7 @@ pi mcp list
 
 Start Pi from a shell that has the same token. Stop the example with `docker stop artifacthub-local`.
 
-For remote hosting, put the container behind an HTTPS proxy. Keep the container port private and preserve the original `Host` header. Set these runtime variables:
+For remote hosting, put the container behind an HTTPS proxy. Keep the container port private and preserve the original `Host` header. For shared bearer authentication, leave `ARTIFACTHUB_MCP_AUTH_MODE` unset or set it to `bearer`:
 
 | Variable | Purpose |
 | --- | --- |
@@ -71,6 +71,66 @@ For remote hosting, put the container behind an HTTPS proxy. Keep the container 
 Send `Authorization: Bearer <token>` on every `/mcp` request. Do not put credentials in the URL. `/health` is public. To rotate the token, restart the server with a new secret and update clients. Local `serve` also requires the token if you set it. Stdio ignores it.
 
 This is a shared [RFC 6750 bearer token](https://www.rfc-editor.org/rfc/rfc6750), not an OAuth login or a per-user authorization service. Anyone with the token can call all enabled tools.
+
+### Browser login
+
+Use `container` with `ARTIFACTHUB_MCP_AUTH_MODE=jwt`. **Unset `ARTIFACTHUB_MCP_TOKEN`**. The server refuses to start with both modes configured. Local `serve` and stdio do not use JWT mode.
+
+Each deployment trusts one provider. The server verifies RS256 signatures, issuer, audience, expiration, and the optional `nbf` (not before) time. It caches the provider's public keys for ten minutes and checks for new key IDs at most once every 30 seconds. Allow HTTPS access to the issuer. Anyone with a valid token for this audience can use every enabled tool, so restrict who can obtain one.
+
+#### Keycloak without Cloudflare
+
+Use your Keycloak realm as the issuer. Set a dedicated audience for this MCP resource, not the Pi client ID. Do not rely on the OAuth `resource` parameter alone. In Keycloak 26.8.2, a fixed audience mapper can issue the configured audience even when the client requests a different resource.
+
+```dotenv
+ARTIFACTHUB_MCP_HOST=mcp.example.com
+ARTIFACTHUB_MCP_AUTH_MODE=jwt
+ARTIFACTHUB_MCP_JWT_PROVIDER=keycloak
+ARTIFACTHUB_MCP_JWT_ISSUER=https://sso.example.com/realms/work
+ARTIFACTHUB_MCP_JWT_AUDIENCE=https://mcp.example.com/mcp
+```
+
+1. Register a public OpenID Connect client, `artifacthub-pi`. Enable the standard authorization code flow, require PKCE with `S256`, and allow the exact redirect URI `http://127.0.0.1:8765/callback`.
+2. Restrict access to the intended users. Add an audience mapper to the client's dedicated scope. Include `https://mcp.example.com/mcp` in access tokens only. Use RS256 and the standard Keycloak `typ: Bearer` access token claim.
+3. Route `/mcp` and `/.well-known/oauth-protected-resource/mcp` to the container. A `401` on `/mcp` tells Pi where to discover the realm. Pi sends the access token in `Authorization: Bearer …`.
+4. Use this entry in `~/.pi/agent/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "artifacthub": {
+      "url": "https://mcp.example.com/mcp",
+      "oauth": { "clientId": "artifacthub-pi", "callbackPort": 8765 }
+    }
+  }
+}
+```
+
+**Optional Keycloak scope:** To require one permission for all enabled tools, set `ARTIFACTHUB_MCP_REQUIRED_SCOPE=artifacthub:read`. Configure Keycloak to include that exact value in the access token's space-separated `scope` claim for authorized users. Register it as a client scope and restrict who can obtain it. The server advertises the permission in the resource metadata and authentication challenge. A valid token without that scope gets `403 insufficient_scope`. Expired tokens and tokens for another resource get `401 invalid_token`. Leave this setting unset for bearer mode and Cloudflare Access.
+
+The server checks signed tokens locally. Revoking a session or refresh token does not immediately invalidate an issued access token. Keep access token lifetimes short.
+
+#### Cloudflare Access
+
+Proxy the hostname through Cloudflare. Configure [Access Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/) for the hostname, restrict the Access policy to the intended users, and enable dynamic client registration for loopback IP callbacks. Use the Access application's **AUD tag**, not its application ID.
+
+```dotenv
+ARTIFACTHUB_MCP_HOST=mcp.example.com
+ARTIFACTHUB_MCP_AUTH_MODE=jwt
+ARTIFACTHUB_MCP_JWT_PROVIDER=cloudflare-access
+ARTIFACTHUB_MCP_JWT_ISSUER=https://yourteam.cloudflareaccess.com
+ARTIFACTHUB_MCP_JWT_AUDIENCE=your-application-aud-tag
+```
+
+Access handles discovery and login. The container accepts only a signed application assertion in `Cf-Access-Jwt-Assertion`, not the client's OAuth token. Access can also protect `/health` externally, so point internal health checks at the origin. In Pi, use the same entry as above with just `url`, without `oauth`.
+
+#### Sign in with Pi
+
+For either provider, remove any `Authorization` header and `auth` setting from the Pi entry. Run `pi mcp login artifacthub`, complete the browser prompt, then run `pi mcp list`. Pi stores and refreshes the credentials in `~/.pi/agent/mcp-auth.json`. Do not edit that file by hand.
+
+### Container releases
+
+To publish a preview, open [Container](.github/workflows/container.yaml) in GitHub Actions, choose **Run workflow**, and select the branch. For example, running `feat/mcp-jwt-auth` at `30c4364` publishes `preview-feat-mcp-jwt-auth` and `preview-30c4364`. Pin a digest for deployments because reruns can replace tags. Previews never update `latest`.
 
 The [container workflow](.github/workflows/container.yaml) builds and tests Linux amd64 and arm64 images on pull requests. Published `artifacthub-mcp@<version>` releases push `ghcr.io/luxass/artifacthub-mcp:<version>` to GHCR. Stable releases also update `latest`. For deployments, pin `ghcr.io/luxass/artifacthub-mcp@sha256:…` using the published image index digest. The image includes the MIT license at `/usr/share/doc/artifacthub-mcp/LICENSE`.
 

@@ -1,5 +1,6 @@
 mod bearer;
 mod http;
+mod jwt;
 mod tools;
 
 use std::collections::HashSet;
@@ -33,7 +34,7 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Listen on all IPv4 interfaces using PORT. Requires ARTIFACTHUB_MCP_TOKEN.
+    /// Listen on all IPv4 interfaces using PORT. Requires bearer or JWT authentication.
     Container,
     /// Share a local Streamable HTTP server, or explicitly select stdio.
     Serve {
