@@ -130,6 +130,8 @@ For either provider, remove any `Authorization` header and `auth` setting from t
 
 ### Container releases
 
+To test a change before release, run [Container preview](.github/workflows/container-preview.yaml) from `main`. Enter a reviewed branch name or a full commit SHA from this repository. The workflow builds and smoke-tests a Linux amd64 image for Railway. It publishes only `ghcr.io/luxass/artifacthub-mcp:preview-<commit>` and prints the digest in the job summary. Pin that digest in a separate preview service. This does not deploy the image or update `latest`.
+
 The [container workflow](.github/workflows/container.yaml) builds and tests Linux amd64 and arm64 images on pull requests. Published `artifacthub-mcp@<version>` releases push `ghcr.io/luxass/artifacthub-mcp:<version>` to GHCR. Stable releases also update `latest`. For deployments, pin `ghcr.io/luxass/artifacthub-mcp@sha256:…` using the published image index digest. The image includes the MIT license at `/usr/share/doc/artifacthub-mcp/LICENSE`.
 
 ## Documentation
