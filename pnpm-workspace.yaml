@@ -11,7 +11,7 @@ catalogs:
   astro:
     astro: 7.4.7
     "@astrojs/check": 0.9.10
-    "@astrojs/cloudflare": 14.3.3
+    "@astrojs/cloudflare": 15.0.0
 
   tailwind:
     tailwindcss: 4.1.18
