@@ -20,17 +20,17 @@ repository = "https://github.com/luxass/artifacthub-rs"
 
 [workspace.dependencies]
 artifacthub-client = { version = "=0.0.8", path = "crates/artifacthub-client" }
-serde = { version = "=1.0.228", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
-base64 = "=0.22.1"
+base64 = "=0.23.1"
 subtle = "=2.6.1"
 jsonwebtoken = { version = "=10.4.0", default-features = false, features = ["aws_lc_rs"] }
-reqwest = { version = "=0.13.3", features = ["json", "query"] }
-thiserror = "=2.0.18"
-semver = "=1.0.26"
-tokio = { version = "=1.53.3", features = ["rt-multi-thread", "macros"] }
-schemars = { version = "=1.2.1", features = ["derive"] }
-rmcp = { version = "=3.9.0", features = ["server", "transport-io", "transport-streamable-http-server"] }
+reqwest = { version = "=0.13.5", features = ["json", "query"] }
+thiserror = "=2.0.24"
+semver = "=1.0.28"
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "macros"] }
+schemars = { version = "=1.2.3", features = ["derive"] }
+rmcp = { version = "=3.17.0", features = ["server", "transport-io", "transport-streamable-http-server"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio"] }
-clap = { version = "=4.6.1", features = ["derive"] }
+clap = { version = "=4.6.10", features = ["derive"] }
 wiremock = "=0.6.5"
